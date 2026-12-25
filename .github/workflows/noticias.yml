@@ -1,6 +1,7 @@
 name: Noticias automáticas
 
 on:
+  # Recoge cada hora; la edición se hace una vez al día (HORA_LISTA en motor/recoger.py).
   schedule:
     - cron: '17 * * * *'
   workflow_dispatch:
@@ -41,10 +42,15 @@ jobs:
         run: |
           mkdir anterior
           if git fetch --depth 1 origin datos; then
-            git show FETCH_HEAD:articulos.json > anterior/articulos.json || rm -f anterior/articulos.json
+            for f in articulos.json noticias.json; do
+              git show "FETCH_HEAD:$f" > "anterior/$f" || rm -f "anterior/$f"
+            done
           fi
       - name: Recoger y agrupar noticias
-        run: python3 motor/recoger.py --anterior anterior --salida salida
+        run: python3 motor/recoger.py --anterior anterior --salida salida $FORZAR
+        env:
+          # «Run workflow» a mano hace una edición en el momento.
+          FORZAR: ${{ github.event_name == 'workflow_dispatch' && '--forzar' || '' }}
       # La rama «datos» guarda solo la última edición: un único commit que se
       # reemplaza cada hora, para no llenar el historial del proyecto.
       - name: Publicar en la rama datos
@@ -54,7 +60,7 @@ jobs:
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add .
-          git commit -q -m "Edición automática $(date -u +%FT%H:%MZ)"
+          git commit -q -m "Recogida automática $(date -u +%FT%H:%MZ)"
           git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" datos
       # GitHub apaga los horarios tras 60 días sin cambios en el repositorio.
       - name: Mantener activo el horario

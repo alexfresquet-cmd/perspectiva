@@ -49,10 +49,11 @@ En Codespaces, cuando hayas terminado, **detén el Codespace** desde GitHub para
 
 **Para el uso diario**, está prevista una compilación APK independiente con EAS; requiere vincular el nuevo proyecto a tu misma cuenta de Expo y autorizar la compilación. GitHub por sí solo no puede servir una sesión Expo Go sin Metro.
 
-## Actualizaciones automáticas
-Cada hora, el flujo **Noticias automáticas** (`.github/workflows/noticias.yml`) ejecuta `motor/recoger.py`: lee los RSS de `motor/fuentes.json`, junta los artículos que cuentan el mismo hecho, los ordena por cuántos medios y países los cubren y publica el resultado en la rama `datos`. No usa IA ni servicios de pago.
+## Una edición cada mañana
+Cada hora, el flujo **Noticias automáticas** (`.github/workflows/noticias.yml`) ejecuta `motor/recoger.py`: lee los RSS de `motor/fuentes.json`, junta los artículos que cuentan el mismo hecho, los ordena por cuántos medios y países los cubren y guarda el resultado en la rama `datos`. Recoge cada hora para no perder noticias, pero **solo cambia la edición una vez al día**, hacia las 4:17 de Madrid, para que esté lista a las 6:00 aunque GitHub se retrase. No usa IA ni servicios de pago.
 
-- La web y la app leen https://raw.githubusercontent.com/alexfresquet-cmd/perspectiva/datos/noticias.json al abrirse, al volver a ellas y cada 5 minutos.
+- La web y la app leen https://raw.githubusercontent.com/alexfresquet-cmd/perspectiva/datos/noticias.json al abrirse y al volver a ellas.
+- **Cambiar la hora:** `HORA_LISTA` en `motor/recoger.py`. **Hacer una edición ahora:** pestaña Actions → Noticias automáticas → Run workflow.
 - La rama `datos` tiene un solo commit que se reemplaza cada hora. No la edites a mano.
 - **Añadir o quitar un medio:** edita una línea de `motor/fuentes.json`. La propuesta de cambio ejecuta un ensayo que dice qué fuentes responden.
 - **Probar:** `python3 -m unittest discover -s motor`
