@@ -15,6 +15,7 @@ Lector personal de noticias en español. Código público; coste de uso previsto
 
 ## Estructura
 - `docs/index.html`: lector web para publicar en GitHub Pages.
+- `docs/seleccion.js`: elige las 10 noticias de portada y los titulares que más se diferencian, comparando palabras. Pruebas: `node --test`.
 - `motor/`: robot que recoge, agrupa y ordena las noticias.
 - `docs/data/edicion.json`: última edición manual, como reserva.
 - `App.js`: lector móvil para Expo Snack/Expo Go; descarga el JSON público de la rama `datos` y se refresca solo.
