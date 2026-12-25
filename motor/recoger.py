@@ -4,7 +4,7 @@ hecho y escribe la edición que leen la web y la app. Sin IA y sin dependencias.
 
 Uso: python motor/recoger.py --salida salida [--anterior carpeta]
 """
-import argparse, hashlib, html, json, math, re, sys, unicodedata
+import argparse, gzip, hashlib, html, json, math, re, sys, unicodedata
 import urllib.request
 import xml.etree.ElementTree as ET
 from collections import Counter, defaultdict
@@ -24,7 +24,9 @@ MAX_CATEGORIA = {'Mundo': 45, 'Economía': 40, 'Tecnología': 35, 'Noticias posi
 MAX_NORMAL = 20
 MAX_AMBITO = 25
 MAX_FUENTES = 15
-UMBRAL = 0.30
+UMBRAL = 0.24         # parecido mínimo de un artículo con su grupo
+UMBRAL_FUSION = 0.55  # parecido mínimo entre dos grupos para unirlos
+PESO_OTRO_IDIOMA = 0.5
 AGENTE = 'Mozilla/5.0 (compatible; PerspectivaRSS/1.0)'
 
 VACIAS = set('''a al algo ante antes asi aun aunque cada como con contra cual cuando de del desde donde dos
@@ -38,10 +40,13 @@ after before over into out up down new says say said will has have had not but w
 about amid you your we our they he she news year years day week live'''.split())
 DEPORTE = re.compile(r'/(deportes?|esports?|sports?|futbol|football|baloncesto|formula-?1|motor|tenis)/|/(sport|deportes)[-/]', re.I)
 RUIDO = re.compile(r'/(horoscopo|loteria|loterias|sorteos?|pasatiempos|recetas|ofertas?|descuentos|shopping|compras|escaparate)[/-]', re.I)
-RUIDO_TITULO = re.compile(r'hor[oó]scopo|comprobar (la )?loter[ií]a|n[uú]meros premiados|crucigrama|sudoku', re.I)
+RUIDO_TITULO = re.compile(r'hor[oó]scopo|comprobar (la )?loter[ií]a|n[uú]meros premiados|crucigrama|sudoku|^[uú]ltimas noticias \||^as[ií] te hemos contado|^betev[eé] not[ií]cies|^felices fiestas$|santoral', re.I)
 BARRIOS = re.compile(r"sant andreu(?! (de la barca|de llavaneres|salou))|la sagrera|bon pastor|trinitat vella|bar[oó] de viver|congr[eé]s i els indians|\bnavas\b(?= .{0,40}barcelona)", re.I)
 
 
+# Titulares gancho («Ana, 91 años: "…"», «Los expertos coinciden…»): solo pasan si los cuentan varios medios.
+CEBO = re.compile(r'^[^:«"“]{3,70}(, \d+ años|, [a-záéíóúñç ]+)[^:]{0,40}:? ?[:,] ?[«"“]|\b(expert[oa]s?|oftalmólogos|abogad[oa]s?) (en \w+ )?coinciden|^¿sabes|^convierte tu|\(WATCH\)|good news in history', re.I)
+MAX_SUELTAS_MEDIO = 4  # noticias de un solo medio por sección, para que ninguno la acapare
 TECNO = re.compile(r'/(smartlife|tecnologia|tecnología|tech|technology|gadgets|inteligencia-artificial|ai)/', re.I)
 
 
@@ -126,6 +131,8 @@ def descargar(fuente, ahora):
             'User-Agent': AGENTE, 'Accept': 'application/rss+xml, application/atom+xml, application/xml, text/xml, */*'})
         with urllib.request.urlopen(pet, timeout=20) as r:
             datos = r.read(5_000_000)
+        if datos[:2] == b'\x1f\x8b':  # algunos servidores comprimen sin que se les pida
+            datos = gzip.decompress(datos)
         return fuente, leer_feed(datos.lstrip(), fuente, ahora), None
     except Exception as e:  # una fuente caída nunca debe parar la edición
         return fuente, [], f'{type(e).__name__}: {e}'[:160]
@@ -181,12 +188,35 @@ def agrupar(articulos):
         grupos[mejor].append(i)
         for p in vectores[i]:
             indice[p].add(mejor)
-    return [[articulos[i] for i in g] for g in grupos]
+    return [[articulos[i] for i in g] for g in fusionar(grupos, vectores, articulos)]
+
+
+def fusionar(grupos, vectores, articulos):
+    """Une grupos que siguen el mismo tema con titulares distintos."""
+    def centro(g):
+        c = Counter()
+        for i in g:
+            c.update(vectores[i])
+        norma = math.sqrt(sum(x * x for x in c.values())) or 1
+        return {p: x / norma for p, x in c.items()}
+    grandes = sorted((g for g in grupos if len(g) > 1), key=len, reverse=True)
+    hechos = []
+    for g in grandes:
+        c, medio = centro(g), sorted(articulos[i]['publicado'] for i in g)[len(g) // 2]
+        for h in hechos:
+            horas = abs((datetime.fromisoformat(medio) - datetime.fromisoformat(h['medio'])).total_seconds()) / 3600
+            if horas <= 24 and sum(x * h['centro'].get(p, 0) for p, x in c.items()) >= UMBRAL_FUSION:
+                h['miembros'] += g
+                h['centro'] = centro(h['miembros'])
+                break
+        else:
+            hechos.append({'miembros': list(g), 'centro': c, 'medio': medio})
+    return [h['miembros'] for h in hechos] + [g for g in grupos if len(g) == 1]
 
 
 def relevancia(medios, paises, horas):
     """Cuántos medios y países lo cuentan, perdiendo peso con las horas."""
-    return (medios + 0.5 * (paises - 1)) * math.exp(-horas / 20)
+    return (medios + 0.5 * (paises - 1)) * math.exp(-horas / 24)
 
 
 def historia(grupo, ahora):
@@ -198,7 +228,9 @@ def historia(grupo, ahora):
     generales = [a for a in arts if a['categoria'] != 'Local']
     base = generales or arts
     votos = Counter(a['categoria'] for a in base)
-    categoria = max(votos, key=lambda c: (votos[c], c != 'Mundo'))
+    # «Mundo» es la sección comodín: si parte de los medios la llevan a otra más concreta, manda esa.
+    concretas = {c: v for c, v in votos.items() if c != 'Mundo' and v >= 0.4 * len(base)}
+    categoria = max(concretas or votos, key=lambda c: (votos[c], c))
     en_espanol = [a for a in arts if a['idioma'] == 'es'] or arts
     # Título: el que más palabras comparte con los demás, para no elegir el más extremo.
     comunes = Counter(p for a in arts for p in set(palabras(a['titulo'])))
@@ -216,7 +248,8 @@ def historia(grupo, ahora):
         'publicado': ultima, 'portada': False,
         'titulo': guia['titulo'], 'entradilla': entradilla, 'idioma': guia['idioma'],
         'medios': len(arts),
-        'relevancia': round(relevancia(len(arts), len(paises), edad(arts[0], ahora)), 3),
+        'relevancia': round(relevancia(len(arts), len(paises), edad(arts[0], ahora))
+                            * (1 if any(a['idioma'] != 'en' for a in arts) else PESO_OTRO_IDIOMA), 3),
         'fuentes': [{'medio': a['medio'], 'pais': a['pais'], 'fecha': a['publicado'], 'url': a['url'],
                      'titular': a['titulo'], 'extracto': a['extracto'], 'idioma': a['idioma'],
                      'orientacion': None} for a in arts[:MAX_FUENTES]],
@@ -229,22 +262,47 @@ def ambito(arts):
     presentes = {a['ambito'] for a in arts}
     if any(BARRIOS.search(a['titulo'] + ' ' + a['extracto']) for a in arts):
         return 'Sant Andreu'
-    return next((x for x in ('Sant Andreu', 'Barcelona', 'Catalunya', 'España') if x in presentes), 'España')
+    return next(x for x in ('Sant Andreu', 'Barcelona', 'Catalunya', 'España') if x in presentes)
 
 
 def elegir_portada(noticias):
-    """Tres aperturas: las más relevantes, con una de economía o tecnología."""
-    orden = [n for n in noticias if n['categoria'] != 'Noticias positivas']
-    if not orden:
-        return
-    elegidas = orden[:3]
+    """Tres aperturas de temas distintos, con una de economía o tecnología."""
     fijas = ('Economía', 'Tecnología')
-    if not any(n['categoria'] in fijas for n in elegidas):
-        extra = next((n for n in orden if n['categoria'] in fijas and n['medios'] >= 2), None)
-        if extra:
-            elegidas = orden[:2] + [extra]
+    elegidas = []
+
+    def distinta(n):
+        ps = set(palabras(n['titulo']))
+        return all(len(ps & set(palabras(e['titulo']))) < 3 for e in elegidas)
+    orden = [n for n in noticias if n['categoria'] != 'Noticias positivas']
+    for n in orden:
+        if len(elegidas) == 3:
+            break
+        if distinta(n):
+            elegidas.append(n)
+    if len(elegidas) == 3 and not any(n['categoria'] in fijas for n in elegidas):
+        ultima = elegidas.pop()
+        elegidas.append(next((n for n in orden if n['categoria'] in fijas and n['medios'] >= 2 and distinta(n)), ultima))
     for i, n in enumerate(elegidas, 1):
         n['portada'], n['posicion_portada'] = True, i
+
+
+def seleccionar(historias, maximo, por_medio=MAX_SUELTAS_MEDIO):
+    """Las más relevantes, sin titulares gancho ni un medio que cope la sección."""
+    elegidas, sueltas = [], Counter()
+    for h in sorted(historias, key=orden_relevancia):
+        if h['medios'] == 1:
+            medio = h['fuentes'][0]['medio']
+            if CEBO.search(h['titulo']) or sueltas[medio] >= por_medio:
+                continue
+            sueltas[medio] += 1
+        elegidas.append(h)
+        if len(elegidas) == maximo:
+            break
+    return elegidas
+
+
+def orden_relevancia(h):
+    return -h['relevancia'], h['id']
 
 
 def edicion(articulos, ahora, ids_previos=None):
@@ -266,11 +324,14 @@ def edicion(articulos, ahora, ids_previos=None):
             local[zona].append(h)
         else:
             mundo[h['categoria']].append(h)
-    clave = lambda h: (-h['relevancia'], h['id'])
-    noticias = [h for c, hs in mundo.items() for h in sorted(hs, key=clave)[:MAX_CATEGORIA.get(c, MAX_NORMAL)]]
-    noticias.sort(key=clave)
+    noticias = []
+    for c, hs in mundo.items():
+        pocas_fuentes = c in ('Noticias positivas', 'Ciencia', 'Medioambiente')
+        noticias += seleccionar(hs, MAX_CATEGORIA.get(c, MAX_NORMAL), 10 if pocas_fuentes else MAX_SUELTAS_MEDIO)
+    noticias.sort(key=orden_relevancia)
     elegir_portada(noticias)
-    locales = [h for hs in local.values() for h in sorted(hs, key=clave)[:MAX_AMBITO]]
+    locales = [h for zona, hs in local.items()
+               for h in seleccionar(hs, MAX_AMBITO, 10 if zona == 'Sant Andreu' else 6)]
     return {
         'schema_version': 1, 'tipo': 'real', 'automatica': True,
         'edicion_id': ahora.strftime('%Y%m%dT%H%M'), 'titulo': 'Perspectiva · edición automática',
