@@ -1,0 +1,65 @@
+name: Noticias automáticas
+
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['motor/**', '.github/workflows/noticias.yml']
+  pull_request:
+    paths: ['motor/**', '.github/workflows/noticias.yml']
+
+concurrency:
+  group: noticias-${{ github.ref }}
+
+jobs:
+  probar:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m unittest discover -s motor -v
+      - name: Ensayo con las fuentes reales, sin publicar
+        run: python3 motor/recoger.py --salida salida
+      - name: Resultado del ensayo
+        run: python3 motor/resumen.py salida/noticias.json
+      - run: gzip -9c salida/articulos.json | base64 -w 1000 | sed 's/^/@@/'  # TEMPORAL
+
+  publicar:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Recuperar la edición anterior
+        run: |
+          mkdir anterior
+          if git fetch --depth 1 origin datos; then
+            git show FETCH_HEAD:articulos.json > anterior/articulos.json || rm -f anterior/articulos.json
+          fi
+      - name: Recoger y agrupar noticias
+        run: python3 motor/recoger.py --anterior anterior --salida salida
+      # La rama «datos» guarda solo la última edición: un único commit que se
+      # reemplaza cada hora, para no llenar el historial del proyecto.
+      - name: Publicar en la rama datos
+        run: |
+          cd salida
+          git init -q -b datos
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add .
+          git commit -q -m "Edición automática $(date -u +%FT%H:%MZ)"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" datos
+      # GitHub apaga los horarios tras 60 días sin cambios en el repositorio.
+      - name: Mantener activo el horario
+        if: github.event_name == 'schedule'
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/noticias.yml/enable"
+        env:
+          GH_TOKEN: ${{ github.token }}
