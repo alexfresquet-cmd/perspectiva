@@ -1,8 +1,12 @@
-import React, {useEffect,useMemo,useState} from 'react';
-import {ActivityIndicator,FlatList,Linking,RefreshControl,SafeAreaView,ScrollView,StatusBar,StyleSheet,Text,TextInput,TouchableOpacity,View} from 'react-native';
+import React, {useEffect,useMemo,useRef,useState} from 'react';
+import {AppState,Linking,RefreshControl,SafeAreaView,ScrollView,StatusBar,StyleSheet,Text,TextInput,TouchableOpacity,View} from 'react-native';
 
-// Datos editables desde este mismo chat. No se envía ninguna información personal.
-const FEED='https://raw.githubusercontent.com/alexfresquet-cmd/perspectiva/main/docs/data/edicion.json';
+// Solo descarga noticias públicas. No se envía ninguna información personal.
+const BASE='https://raw.githubusercontent.com/alexfresquet-cmd/perspectiva/';
+const FEED=BASE+'datos/noticias.json';
+const FEED_MANUAL=BASE+'main/docs/data/edicion.json'; // solo si la automática aún no existe
+const MINUTOS=5;
+const PORTADA=6; // noticias por sección en la portada
 const COLORS={bg:'#F7F5EF',card:'#FFFDF9',ink:'#172525',green:'#286559',muted:'#687771',border:'#DFE4DE'};
 const GROUPS=[
  {name:'Todas',cats:[]},
@@ -19,6 +23,10 @@ const colorFor=(cat)=>({
  'Noticias positivas':'#73944B','Economía':'#98764F','Sociedad':'#A66A61',
  'Cultura':'#A77F59','Salud':'#668B7B','Local':'#8A663E'
 }[cat]||COLORS.green);
+const hace=(iso)=>{const m=Math.max(0,Math.round((Date.now()-new Date(iso))/6e4));return m<1?'ahora':m<60?`hace ${m} min`:m<1440?`hace ${Math.round(m/60)} h`:`hace ${Math.round(m/1440)} d`};
+const cuando=(n)=>n.publicado?hace(n.publicado):(n.fecha||'');
+const nMedios=(n)=>{const c=n.medios||n.fuentes?.length||0;return c+(c===1?' medio':' medios')};
+const IDIOMAS={en:' · EN INGLÉS',ca:' · EN CATALÀ'};
 const validLink=(url)=>typeof url==='string'&&/^https:\/\//i.test(url);
 const touch=(fn)=>({onPress:fn,activeOpacity:0.78});
 function Section({title,children}){return <View style={{marginTop:21}}><Text style={s.section}>{title}</Text>{children}</View>}
@@ -26,9 +34,9 @@ function Button({label,onPress,primary=false}){return <TouchableOpacity {...touc
 function Story({news,onPress,feature=false}){return <TouchableOpacity {...touch(onPress)} style={[s.story,feature&&s.feature]}>
  {feature&&<View style={[s.art,{backgroundColor:colorFor(news.categoria)}]}><Text style={{fontSize:67,color:'#F7F5EF'}}>✦</Text><Text style={s.artLabel}>{news.categoria}</Text></View>}
  <View style={{padding:feature?19:16}}>
- <Text style={[s.small,{color:colorFor(news.categoria)}]}>{news.categoria.toUpperCase()}  ·  {news.fuentes?.length||0} {(news.fuentes?.length||0)===1?'FUENTE':'FUENTES'}</Text>
+ <Text style={[s.small,{color:colorFor(news.categoria)}]}>{(news.ambito_local||news.categoria).toUpperCase()}  ·  {nMedios(news).toUpperCase()}  ·  {cuando(news).toUpperCase()}{IDIOMAS[news.idioma]||''}</Text>
  <Text style={[s.title,feature&&{fontSize:29,lineHeight:34}]}>{news.titulo}</Text>
- <Text style={s.desc}>{news.entradilla}</Text><Text style={s.read}>Leer explicación y fuentes  →</Text>
+ <Text style={s.desc}>{news.entradilla}</Text><Text style={s.read}>Ver cómo lo cuenta cada medio  →</Text>
  </View></TouchableOpacity>}
 export default function App(){
  const [edition,setEdition]=useState(null);
@@ -41,20 +49,35 @@ export default function App(){
  const [query,setQuery]=useState('');
  const [favorites,setFavorites]=useState([]);
  const [savedOnly,setSavedOnly]=useState(false);
- async function reload(){
-  setLoading(true);setErr('');
-  try{
-   const response=await fetch(FEED+'?v='+Date.now());
-   if(!response.ok)throw Error('HTTP '+response.status);
-   const data=await response.json();
-   if(data.schema_version!==1||!Array.isArray(data.noticias))throw Error('Formato desconocido');
-   setEdition(data);
-  }catch(e){setErr('No se pudo descargar la edición. Comprueba tu conexión e inténtalo de nuevo.');}
-  finally{setLoading(false);}
+ const ocupado=useRef(false);
+ async function descargar(url){
+  const response=await fetch(url+'?v='+Date.now());
+  if(!response.ok)throw Error('HTTP '+response.status);
+  const data=await response.json();
+  if(data.schema_version!==1||!Array.isArray(data.noticias))throw Error('Formato desconocido');
+  return data;
  }
- useEffect(()=>{reload()},[]);
+ async function reload(silencioso=false){
+  if(ocupado.current)return;
+  ocupado.current=true;
+  if(!silencioso)setLoading(true);
+  try{
+   let data;
+   try{data=await descargar(FEED)}
+   catch(e){if(edicionRef.current)throw e;data=await descargar(FEED_MANUAL)}
+   edicionRef.current=data;setEdition(data);setErr('');
+  }catch(e){if(!silencioso||!edicionRef.current)setErr('No se pudieron descargar las noticias. Comprueba tu conexión e inténtalo de nuevo.');}
+  finally{ocupado.current=false;setLoading(false);}
+ }
+ const edicionRef=useRef(null);
+ // Busca novedades al abrir, al volver a la app y cada pocos minutos.
+ useEffect(()=>{
+  reload();
+  const reloj=setInterval(()=>{if(AppState.currentState==='active')reload(true)},MINUTOS*60000);
+  const vuelta=AppState.addEventListener('change',estado=>{if(estado==='active')reload(true)});
+  return ()=>{clearInterval(reloj);vuelta.remove()};
+ },[]);
  const news=(edition?.noticias||[]).filter(n=>n.categoria!=='Deportes');
- const positive=news.filter(n=>n.categoria==='Noticias positivas');
  const localNews=(edition?.noticias_locales||[]).filter(n=>n.categoria==='Local');
  const localScopes=['Todas','Sant Andreu','Barcelona','Catalunya','España'];
  const scopedLocal=localNews.filter(n=>(localScope==='Todas'||n.ambito_local===localScope)&&(!query||[n.titulo,n.entradilla,n.region,n.ambito_local,n.tema_local].join(' ').toLowerCase().includes(query.toLowerCase())));
@@ -62,29 +85,30 @@ export default function App(){
  const featured=[...news].filter(n=>n.portada).sort((a,b)=>(a.posicion_portada||99)-(b.posicion_portada||99)).slice(0,3);
  const filtered=useMemo(()=>{
   const cats=GROUPS.find(g=>g.name===category)?.cats||[];
-  const source=category==='Local'?localNews:news;
-  return source.filter(n=>(category==='Local'||!cats.length||cats.includes(n.categoria))&&(!savedOnly||favorites.includes(n.id))&&(!query||[n.titulo,n.entradilla,n.categoria,n.region,n.ambito_local,n.tema_local].join(' ').toLowerCase().includes(query.toLowerCase())));
+  const source=savedOnly?favorites:category==='Local'?localNews:news;
+  return source.filter(n=>(savedOnly||category==='Local'||!cats.length||cats.includes(n.categoria))&&(!query||[n.titulo,n.entradilla,n.categoria,n.region,n.ambito_local,n.tema_local].join(' ').toLowerCase().includes(query.toLowerCase())));
  },[edition,category,query,savedOnly,favorites]);
  const open=(n)=>{setSelected(n);setView('detail')};
  const back=()=>{setView('home');setSelected(null)};
  const link=async(url)=>{if(validLink(url)&&await Linking.canOpenURL(url))Linking.openURL(url)};
- const toggle=()=>setFavorites(ids=>ids.includes(selected?.id)?ids.filter(x=>x!==selected.id):[...ids,selected.id]);
+ const guardada=(n)=>favorites.some(x=>x.id===n?.id);
+ const toggle=()=>setFavorites(l=>l.some(x=>x.id===selected.id)?l.filter(x=>x.id!==selected.id):[...l,selected]);
  return <SafeAreaView style={s.safe}><StatusBar barStyle="dark-content" backgroundColor={COLORS.bg}/>
   <View style={s.header}><TouchableOpacity {...touch(back)} style={s.brand}><Text style={s.logo}>P</Text><View><Text style={s.brandName}>Perspectiva</Text><Text style={s.tagline}>EL MUNDO, CON CONTEXTO</Text></View></TouchableOpacity>
-  <TouchableOpacity {...touch(reload)} style={s.refresh}><Text style={{color:COLORS.green,fontWeight:'800'}}>{loading?'…':'↻'}</Text></TouchableOpacity></View>
+  <TouchableOpacity {...touch(()=>reload())} style={s.refresh}><Text style={{color:COLORS.green,fontWeight:'800'}}>{loading?'…':'↻'}</Text></TouchableOpacity></View>
   {view==='detail'&&selected?
     <ScrollView contentContainerStyle={s.body}><TouchableOpacity {...touch(back)}><Text style={s.back}>← Volver a las noticias</Text></TouchableOpacity>
-    <Text style={[s.small,{color:colorFor(selected.categoria),marginTop:23}]}>{selected.ambito_local?('LOCAL · '+selected.ambito_local.toUpperCase()):selected.categoria.toUpperCase()}  ·  {selected.fecha||''}</Text>
+    <Text style={[s.small,{color:colorFor(selected.categoria),marginTop:23}]}>{selected.ambito_local?('LOCAL · '+selected.ambito_local.toUpperCase()):selected.categoria.toUpperCase()}  ·  {cuando(selected).toUpperCase()}</Text>
     <Text style={s.detailTitle}>{selected.titulo}</Text><Text style={s.lede}>{selected.entradilla}</Text>
-    <Button label={favorites.includes(selected.id)?'♥ Guardada':'♡ Guardar noticia'} onPress={toggle}/>
-    <Section title="Qué ha pasado"><Text style={s.paragraph}>{selected.que_ha_pasado}</Text></Section>
-    <Section title="Contexto"><Text style={s.paragraph}>{selected.contexto}</Text></Section>
-    <Section title="Por qué importa"><Text style={s.paragraph}>{selected.por_que_importa}</Text></Section>
+    <Button label={guardada(selected)?'♥ Guardada':'♡ Guardar noticia'} onPress={toggle}/>
+    {!!selected.que_ha_pasado&&<Section title="Qué ha pasado"><Text style={s.paragraph}>{selected.que_ha_pasado}</Text></Section>}
+    {!!selected.contexto&&<Section title="Contexto"><Text style={s.paragraph}>{selected.contexto}</Text></Section>}
+    {!!selected.por_que_importa&&<Section title="Por qué importa"><Text style={s.paragraph}>{selected.por_que_importa}</Text></Section>}
     {!!selected.que_se_sabe?.length&&<Section title="Qué sabemos">{selected.que_se_sabe.map((t,i)=><Text style={s.bullet} key={i}>•  {t}</Text>)}</Section>}
     {!!selected.que_falta?.length&&<Section title="Qué falta por confirmar">{selected.que_falta.map((t,i)=><Text style={s.bullet} key={i}>•  {t}</Text>)}</Section>}
-    <Section title={'Fuentes originales ('+(selected.fuentes?.length||0)+')'}>
+    <Section title={(selected.medios||0)>1?'Cómo lo cuentan '+nMedios(selected):'Quién lo cuenta'}>
      {(selected.fuentes||[]).map((f,i)=><TouchableOpacity {...touch(()=>link(f.url))} key={i} style={s.source}>
-      <Text style={[s.small,{color:COLORS.green}]}>{f.medio?.toUpperCase()} · {f.pais||''}</Text>
+      <Text style={[s.small,{color:COLORS.green}]}>{f.medio?.toUpperCase()} · {f.pais||''}{/T/.test(f.fecha||'')?' · '+hace(f.fecha):''}{IDIOMAS[f.idioma]||''}</Text>
       <Text style={s.sourceTitle}>{f.titular}</Text>
       {!!f.extracto&&<Text style={s.paragraph}>{f.extracto}</Text>}
       {!!f.orientacion?.etiqueta&&<Text style={s.sourceNote}>Orientación documentada: {f.orientacion.etiqueta} ({f.orientacion.proveedor})</Text>}
@@ -98,10 +122,10 @@ export default function App(){
       {(selected.comparacion.limites||[]).map((x,i)=><Text key={'l'+i} style={s.sourceNote}>{x}</Text>)}
     </Section>}
     <Text style={s.foot}>Perspectiva · Información y enlaces para contrastar la noticia.</Text></ScrollView>:
-    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.body} refreshControl={<RefreshControl refreshing={loading} onRefresh={reload}/>}>
-      <Text style={s.small}>EDICIÓN {edition?.fecha_edicion||'NO DISPONIBLE'}</Text>
+    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.body} refreshControl={<RefreshControl refreshing={loading} onRefresh={()=>reload()}/>}>
+      <Text style={s.small}>{edition?.automatica?'ACTUALIZADO '+hace(edition.actualizado_en).toUpperCase():'EDICIÓN '+(edition?.fecha_edicion||'NO DISPONIBLE')}</Text>
       <Text style={s.headline}>Tu mirada al mundo.</Text>
-      {!!err&&<View style={s.alert}><Text style={s.paragraph}>{err}</Text><Button label="Reintentar" onPress={reload}/></View>}
+      {!!err&&<View style={s.alert}><Text style={s.paragraph}>{err}</Text><Button label="Reintentar" onPress={()=>reload()}/></View>}
       {edition&&<>
        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.pills}>
        {GROUPS.map(g=><TouchableOpacity {...touch(()=>{setCategory(g.name);setSavedOnly(false)})} key={g.name} style={[s.pill,category===g.name&&!savedOnly&&s.pillActive]}><Text style={[s.pillText,category===g.name&&!savedOnly&&{color:'white'}]}>{g.name}</Text></TouchableOpacity>)}
@@ -112,8 +136,11 @@ export default function App(){
         <>
          <Section title="En portada">{featured.length>0&&<Story news={featured[0]} onPress={()=>open(featured[0])} feature/>}
           {featured.slice(1).map(n=><Story key={n.id} news={n} onPress={()=>open(n)}/>)}</Section>
-         <Section title="Más actualidad">{news.filter(n=>!featured.includes(n)&&n.categoria!=='Noticias positivas').map(n=><Story key={n.id} news={n} onPress={()=>open(n)}/>)}</Section>
-         <Section title={'Noticias positivas · '+positive.length}>{positive.map(n=><Story key={n.id} news={n} onPress={()=>open(n)}/>)}</Section>
+         {GROUPS.filter(g=>g.cats.length).map(g=>{
+          const items=news.filter(n=>!featured.includes(n)&&g.cats.includes(n.categoria));
+          return items.length?<Section key={g.name} title={g.name}>{items.slice(0,PORTADA).map(n=><Story key={n.id} news={n} onPress={()=>open(n)}/>)}
+           {items.length>PORTADA&&<Button label={'Ver todas ('+items.length+')'} onPress={()=>setCategory(g.name)}/>}</Section>:null;
+         })}
         </>:
         category==='Local'&&!savedOnly?
         <>
@@ -122,13 +149,13 @@ export default function App(){
           {localScopes.map(scope=><TouchableOpacity {...touch(()=>setLocalScope(scope))} key={scope} style={[s.pill,localScope===scope&&s.pillActive]}><Text style={[s.pillText,localScope===scope&&{color:'white'}]}>{scope}</Text></TouchableOpacity>)}
          </ScrollView>
          {localScope==='Todas'?localPriority.map(scope=>{
-          const items=scopedLocal.filter(n=>n.ambito_local===scope).sort((a,b)=>(b.fecha||'').localeCompare(a.fecha||''));
-          return <Section key={scope} title={scope+' · '+items.length}>{items.length?items.map(n=><Story key={n.id} news={n} onPress={()=>open(n)}/>):<Text style={s.paragraph}>Sin noticias recientes verificadas para esta zona.</Text>}</Section>
-         }):<Section title={localScope+' · '+scopedLocal.length}>{scopedLocal.length?scopedLocal.map(n=><Story key={n.id} news={n} onPress={()=>open(n)}/>):<Text style={s.paragraph}>No hay noticias recientes verificadas en esta selección.</Text>}</Section>}
-         <Text style={s.foot}>La edición local se prepara manualmente y no sustituye a las alertas oficiales en tiempo real.</Text>
+          const items=scopedLocal.filter(n=>n.ambito_local===scope);
+          return <Section key={scope} title={scope+' · '+items.length}>{items.length?items.map(n=><Story key={n.id} news={n} onPress={()=>open(n)}/>):<Text style={s.paragraph}>Sin noticias recientes en esta zona.</Text>}</Section>
+         }):<Section title={localScope+' · '+scopedLocal.length}>{scopedLocal.length?scopedLocal.map(n=><Story key={n.id} news={n} onPress={()=>open(n)}/>):<Text style={s.paragraph}>No hay noticias recientes en esta selección.</Text>}</Section>}
+         <Text style={s.foot}>Esta sección no sustituye a las alertas oficiales en tiempo real.</Text>
         </>:
         <Section title={savedOnly?'Guardadas':category}>{filtered.length?filtered.map(n=><Story key={n.id} news={n} onPress={()=>open(n)}/>):<Text style={s.paragraph}>No hay noticias en esta selección.</Text>}</Section>}
-       <Text style={s.foot}>Edición seleccionada y actualizada desde Perspectiva. Los artículos originales pertenecen a sus respectivos medios.</Text>
+       <Text style={s.foot}>Titulares agrupados automáticamente. Los artículos originales pertenecen a sus respectivos medios.</Text>
       </>}
     </ScrollView>}
  </SafeAreaView>

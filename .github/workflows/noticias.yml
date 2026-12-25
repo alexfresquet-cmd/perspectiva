@@ -27,7 +27,6 @@ jobs:
         run: python3 motor/recoger.py --salida salida
       - name: Resultado del ensayo
         run: python3 motor/resumen.py salida/noticias.json
-      - run: gzip -9c salida/articulos.json | base64 -w 1000 | sed 's/^/@@/'  # TEMPORAL
 
   publicar:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
