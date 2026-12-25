@@ -2,12 +2,12 @@
   "expo": {
     "name": "Perspectiva",
     "slug": "perspectiva",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "android": {
       "package": "com.alexfresquet.perspectiva",
-      "versionCode": 1
+      "versionCode": 2
     },
     "description": "Lector personal de noticias y fuentes",
     "owner": "alex.fresquet"

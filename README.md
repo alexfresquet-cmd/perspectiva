@@ -15,8 +15,9 @@ Lector personal de noticias en español. Código público; coste de uso previsto
 
 ## Estructura
 - `docs/index.html`: lector web para publicar en GitHub Pages.
-- `docs/data/edicion.json`: edición actualizada desde ChatGPT bajo demanda.
-- `App.js`: lector móvil para Expo Snack/Expo Go; descarga el JSON público de la rama `main` al abrir y al actualizar.
+- `motor/`: robot que recoge, agrupa y ordena las noticias.
+- `docs/data/edicion.json`: última edición manual, como reserva.
+- `App.js`: lector móvil para Expo Snack/Expo Go; descarga el JSON público de la rama `datos` y se refresca solo.
 - `app.json` y `package.json`: metadatos de Expo.
 - `INSTRUCCION_EDITORIAL.md`: criterios para preparar y publicar ediciones futuras.
 
@@ -48,9 +49,13 @@ En Codespaces, cuando hayas terminado, **detén el Codespace** desde GitHub para
 
 **Para el uso diario**, está prevista una compilación APK independiente con EAS; requiere vincular el nuevo proyecto a tu misma cuenta de Expo y autorizar la compilación. GitHub por sí solo no puede servir una sesión Expo Go sin Metro.
 
-## Actualizaciones
-La app consulta: https://raw.githubusercontent.com/alexfresquet-cmd/perspectiva/main/docs/data/edicion.json
+## Actualizaciones automáticas
+Cada hora, el flujo **Noticias automáticas** (`.github/workflows/noticias.yml`) ejecuta `motor/recoger.py`: lee los RSS de `motor/fuentes.json`, junta los artículos que cuentan el mismo hecho, los ordena por cuántos medios y países los cubren y publica el resultado en la rama `datos`. No usa IA ni servicios de pago.
 
-Basta actualizar este archivo desde ChatGPT para cambiar las noticias; el código de la aplicación no necesita modificaciones. **La edición inicial está fechada el 25 de septiembre de 2026 y no es una actualización automática.**
+- La web y la app leen https://raw.githubusercontent.com/alexfresquet-cmd/perspectiva/datos/noticias.json al abrirse, al volver a ellas y cada 5 minutos.
+- La rama `datos` tiene un solo commit que se reemplaza cada hora. No la edites a mano.
+- **Añadir o quitar un medio:** edita una línea de `motor/fuentes.json`. La propuesta de cambio ejecuta un ensayo que dice qué fuentes responden.
+- **Probar:** `python3 -m unittest discover -s motor`
+- `docs/data/edicion.json` es la última edición manual (5 de octubre de 2026) y solo se usa si la automática aún no existe.
 
 No incluir datos personales, claves de API ni información privada en este repositorio público.
