@@ -43,6 +43,11 @@ class Lectura(unittest.TestCase):
     def test_seccion_tecnologica_de_un_diario_economico(self):
         self.assertEqual(self.leer(self.item('https://x.example/smartlife/a'))[0]['categoria'], 'Tecnología')
 
+    def test_el_cine_de_una_web_de_tecnologia_es_cultura(self):
+        fuente = {**self.FUENTE, 'categoria': 'Tecnología'}
+        xml = f"<rss>{self.item('https://x.example/a', 'La nueva serie de HBO recupera la magia')}</rss>".encode()
+        self.assertEqual(r.leer_feed(xml, fuente, AHORA)[0]['categoria'], 'Cultura')
+
     def test_fecha_futura_se_limita_a_ahora(self):
         a, = self.leer(self.item('https://x.example/a', fecha='Sat, 26 Dec 2026 10:00:00 GMT'))
         self.assertEqual(datetime.fromisoformat(a['publicado']), AHORA)

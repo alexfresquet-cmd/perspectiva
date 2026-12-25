@@ -47,6 +47,8 @@ BARRIOS = re.compile(r"sant andreu(?! (de la barca|de llavaneres|salou))|la sagr
 # Titulares gancho («Ana, 91 años: "…"», «Los expertos coinciden…»): solo pasan si los cuentan varios medios.
 CEBO = re.compile(r'^[^:«"“]{3,70}(, \d+ años|, [a-záéíóúñç ]+)[^:]{0,40}:? ?[:,] ?[«"“]|\b(expert[oa]s?|oftalmólogos|abogad[oa]s?) (en \w+ )?coinciden|^¿sabes|^convierte tu|\(WATCH\)|good news in history', re.I)
 MAX_SUELTAS_MEDIO = 4  # noticias de un solo medio por sección, para que ninguno la acapare
+# Las webs de tecnología también publican cine y series.
+OCIO = re.compile(r'\b(series? (de|sobre)|pel[ií]culas?|peli|tr[aá]iler|temporada|cine|films?|movies?|HBO|Netflix|Disney|Harry Potter|actor|actriz)\b', re.I)
 TECNO = re.compile(r'/(smartlife|tecnologia|tecnología|tech|technology|gadgets|inteligencia-artificial|ai)/', re.I)
 
 
@@ -115,6 +117,8 @@ def leer_feed(datos, fuente, ahora):
             continue
         # Los diarios económicos mezclan tecnología en su portada: manda la sección de la URL.
         categoria = 'Tecnología' if fuente['categoria'] == 'Economía' and TECNO.search(url) else fuente['categoria']
+        if categoria == 'Tecnología' and OCIO.search(titulo):
+            categoria = 'Cultura'
         salida.append({
             'url': url, 'titulo': titulo,
             'extracto': recortar(limpiar(campos.get('description') or campos.get('summary'))),
