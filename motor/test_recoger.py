@@ -76,7 +76,7 @@ class Edicion(unittest.TestCase):
     def test_id_estable_cuando_caduca_el_primer_articulo(self):
         arts = [dict(a) for a in BCE + OTRAS]
         antes = r.edicion(arts, AHORA)['noticias'][0]['id']
-        previos = {a['url']: a['grupo'] for a in arts}
+        previos = {a['url']: a['grupo'] for a in arts if 'grupo' in a}
         self.assertEqual(r.edicion(arts[1:], AHORA, previos)['noticias'][0]['id'], antes)
 
     def test_sant_andreu_no_es_sant_andreu_de_la_barca(self):
@@ -87,6 +87,32 @@ class Edicion(unittest.TestCase):
             x.update(local)
         zonas = {n['titulo'][:5]: n['ambito_local'] for n in r.edicion([a, b], AHORA)['noticias_locales']}
         self.assertEqual(zonas, {'Obras': 'Sant Andreu', 'Incen': 'Barcelona'})
+
+
+class UnaAlDia(unittest.TestCase):
+    AYER = {'fecha_edicion': '2026-12-25'}
+
+    def toca(self, hora_utc, anterior=AYER, dia=(2026, 12, 26)):
+        return r.toca_edicion(anterior, datetime(*dia, hora_utc, 17, tzinfo=timezone.utc))
+
+    def test_solo_de_madrugada_y_una_vez(self):
+        self.assertFalse(self.toca(2))                                      # 3:17 en Madrid
+        self.assertTrue(self.toca(3))                                       # 4:17
+        self.assertTrue(self.toca(7))                                       # si GitHub se retrasa, la siguiente vale
+        self.assertFalse(self.toca(9, {'fecha_edicion': '2026-12-26'}))     # ya está hecha
+        self.assertTrue(self.toca(3, None))                                 # primera vez
+
+    def test_horario_de_verano(self):
+        ayer = {'fecha_edicion': '2027-06-30'}
+        self.assertFalse(self.toca(1, ayer, (2027, 7, 1)))                  # 3:17
+        self.assertTrue(self.toca(2, ayer, (2027, 7, 1)))                   # 4:17
+
+    def test_deja_fuera_lo_de_anteayer_pero_no_un_hecho_que_sigue(self):
+        viejo = art('Un volcán entra en erupción en Islandia de madrugada', 'Uno', horas=40)
+        sigue = [{**BCE[0], 'publicado': viejo['publicado']}, BCE[1], BCE[2]]
+        titulos = [n['titulo'] for n in r.edicion([viejo] + sigue + OTRAS, AHORA)['noticias']]
+        self.assertNotIn(viejo['titulo'], titulos)
+        self.assertTrue(any('BCE' in t for t in titulos))
 
 
 class Fuentes(unittest.TestCase):

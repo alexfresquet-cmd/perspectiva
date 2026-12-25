@@ -2,7 +2,10 @@
 """Motor de Perspectiva: recoge titulares RSS, agrupa los que cuentan el mismo
 hecho y escribe la edición que leen la web y la app. Sin IA y sin dependencias.
 
-Uso: python motor/recoger.py --salida salida [--anterior carpeta]
+Se ejecuta cada hora para no perder noticias que los medios retiran pronto de su
+RSS, pero solo escribe una edición al día, de madrugada (ver HORA_LISTA).
+
+Uso: python motor/recoger.py --salida salida [--anterior carpeta] [--forzar]
 """
 import argparse, gzip, hashlib, html, json, math, re, sys, unicodedata
 import urllib.request
@@ -17,7 +20,10 @@ from zoneinfo import ZoneInfo
 
 MADRID = ZoneInfo('Europe/Madrid')
 AQUI = Path(__file__).parent
-HORAS = {'Noticias positivas': 24 * 7, 'Local': 72}   # antigüedad máxima por categoría
+HORA_LISTA = 6    # hora de Madrid a la que la edición debe estar lista
+MARGEN = 2        # horas de antelación: GitHub puede retrasar o saltarse una ejecución
+HORAS_EDICION = 24  # una noticia entra si algún medio la publicó en este plazo
+HORAS = {'Noticias positivas': 72}                     # antigüedad máxima guardada, por categoría
 HORAS_NORMAL = 48
 HORAS_SANT_ANDREU = 24 * 14                            # el barrio publica poco
 MAX_CATEGORIA = {'Mundo': 45, 'Economía': 40, 'Tecnología': 35, 'Noticias positivas': 15}
@@ -220,7 +226,7 @@ def fusionar(grupos, vectores, articulos):
 
 def relevancia(medios, paises, horas):
     """Cuántos medios y países lo cuentan, perdiendo peso con las horas."""
-    return (medios + 0.5 * (paises - 1)) * math.exp(-horas / 24)
+    return (medios + 0.5 * (paises - 1)) * math.exp(-horas / 48)
 
 
 def historia(grupo, ahora):
@@ -309,10 +315,25 @@ def orden_relevancia(h):
     return -h['relevancia'], h['id']
 
 
+def toca_edicion(anterior, ahora):
+    """Una edición al día: la primera ejecución a partir de HORA_LISTA - MARGEN."""
+    if not anterior:
+        return True
+    local = ahora.astimezone(MADRID)
+    return local.hour >= HORA_LISTA - MARGEN and anterior['fecha_edicion'] < local.date().isoformat()
+
+
+def reciente(grupo, ahora):
+    plazo = max(HORAS_EDICION if caduca(a) == HORAS_NORMAL else caduca(a) for a in grupo)
+    return min(edad(a, ahora) for a in grupo) <= plazo
+
+
 def edicion(articulos, ahora, ids_previos=None):
     ids_previos = ids_previos or {}
     mundo, local, usados = defaultdict(list), defaultdict(list), set()
     for grupo in agrupar(articulos):
+        if not reciente(grupo, ahora):
+            continue
         h, zona = historia(grupo, ahora)
         # Conserva el id aunque entren o caduquen artículos: guardar una noticia depende de ello.
         previos = Counter(ids_previos[a['url']] for a in grupo if a['url'] in ids_previos)
@@ -349,12 +370,15 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--salida', required=True, type=Path)
     ap.add_argument('--anterior', type=Path)
+    ap.add_argument('--forzar', action='store_true', help='hacer la edición ahora, sin esperar a la hora')
     op = ap.parse_args()
     ahora = datetime.now(timezone.utc)
     fuentes = json.loads((AQUI / 'fuentes.json').read_text('utf-8'))
-    archivo = op.anterior / 'articulos.json' if op.anterior else None
-    previos = json.loads(archivo.read_text('utf-8')) if archivo and archivo.exists() else []
-    ids_previos = {a['url']: a.pop('grupo') for a in previos if a.get('grupo')}
+    def leer(nombre_archivo):
+        archivo = op.anterior / nombre_archivo if op.anterior else None
+        return json.loads(archivo.read_text('utf-8')) if archivo and archivo.exists() else None
+    previos, ed = leer('articulos.json') or [], leer('noticias.json')
+    ids_previos = {a['url']: a['grupo'] for a in previos if a.get('grupo')}
 
     fondo, estado = {a['url']: a for a in previos}, []
     with ThreadPoolExecutor(16) as ex:
@@ -365,18 +389,23 @@ def main():
                 # Si está en dos secciones, manda la específica sobre «Mundo».
                 if viejo and viejo['categoria'] not in ('Mundo', 'Local'):
                     a = {**a, 'categoria': viejo['categoria'], 'ambito': viejo['ambito']}
+                if a['url'] in ids_previos:
+                    a['grupo'] = ids_previos[a['url']]
                 fondo[a['url']] = a
             estado.append({'medio': fuente['medio'], 'url': fuente['url'], 'recibidos': len(arts),
                            'recientes': len(vivos), 'error': error})
     articulos = [a for a in fondo.values() if edad(a, ahora) <= caduca(a)]
-    ed = edicion(articulos, ahora, ids_previos)
     funcionan = {e['medio'] for e in estado if e['recibidos']}
-    ed['resumen'] = {'medios': len(funcionan), 'articulos': len(articulos),
-                     'fuentes_caidas': sorted({e['medio'] for e in estado} - funcionan)}
+    nueva = op.forzar or toca_edicion(ed, ahora)
+    if nueva:
+        ed = edicion(articulos, ahora, ids_previos)
+        ed['resumen'] = {'medios': len(funcionan), 'articulos': len(articulos),
+                         'fuentes_caidas': sorted({e['medio'] for e in estado} - funcionan)}
 
     for e in estado:
         print(f"{'OK ' if e['recibidos'] else 'MAL'} {e['recientes']:4}/{e['recibidos']:<4} {e['medio']}  {e['url']}  {e['error'] or ''}")
-    print(json.dumps(ed['resumen'], ensure_ascii=False))
+    print('Edición nueva' if nueva else f"Se mantiene la edición del {ed['fecha_edicion']}",
+          json.dumps(ed['resumen'], ensure_ascii=False), f'{len(articulos)} artículos guardados')
     # Ante un fallo general de red es mejor conservar la edición anterior.
     if len(funcionan) < len({f['medio'] for f in fuentes}) / 3:
         sys.exit('Responden muy pocas fuentes: no se publica esta edición.')

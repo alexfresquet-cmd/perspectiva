@@ -1,6 +1,6 @@
 # Perspectiva · criterio editorial y actualización manual
 
-> **Desde diciembre de 2026 las noticias se recogen automáticamente** (ver README, «Actualizaciones automáticas»). Lo que sigue describe las antiguas ediciones manuales y se conserva como referencia de criterios.
+> **Desde diciembre de 2026 las noticias se recogen automáticamente** (ver README, «Una edición cada mañana»). Lo que sigue describe las antiguas ediciones manuales y se conserva como referencia de criterios.
 
 Cuando Alex pida actualizar Perspectiva, investigar noticias verificables y actualizar directamente `docs/data/edicion.json` mediante la conexión GitHub. El chat sirve para confirmar la publicación, no para sustituir la edición de la aplicación. No es una actualización diaria automática.
 
