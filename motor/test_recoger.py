@@ -19,6 +19,8 @@ BCE = [art('El BCE baja los tipos de interés al 1,75% por la debilidad de la eu
 OTRAS = [art('Un terremoto de magnitud 6 sacude el norte de Chile', 'Uno'),
          art('La NASA retrasa el lanzamiento de su sonda a Venus', 'Dos', 'Ciencia'),
          art('Protestas multitudinarias en Belgrado contra el Gobierno serbio', 'Tres')]
+# Relleno sin relación: el peso de cada palabra depende de lo rara que sea en el conjunto.
+OTRAS += [art(f'Suceso{i}abc ocurrido{i}xyz lugar{i}qwe persona{i}rty', 'Cuatro', horas=30) for i in range(60)]
 
 
 class Lectura(unittest.TestCase):
@@ -53,7 +55,7 @@ class Lectura(unittest.TestCase):
 class Agrupacion(unittest.TestCase):
     def test_une_el_mismo_hecho_y_no_los_demas(self):
         tam = sorted(len(g) for g in r.agrupar(BCE + OTRAS))
-        self.assertEqual(tam, [1, 1, 1, 3])
+        self.assertEqual(tam, [1] * len(OTRAS) + [3])
 
     def test_un_medio_cuenta_una_vez(self):
         h, _ = r.historia([BCE[0], {**BCE[1], 'medio': 'Uno'}], AHORA)
