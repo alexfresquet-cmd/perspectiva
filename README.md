@@ -25,6 +25,8 @@ Lector personal de noticias en español. Código público; coste de uso previsto
 ## Ver la web desde cualquier móvil
 En **Settings → Pages**, seleccionar **Deploy from a branch → main → /docs → Save**. La URL prevista es https://alexfresquet-cmd.github.io/perspectiva/ (solo funcionará cuando Pages esté activo).
 
+**Instalarla como app:** ábrela en Chrome para Android y elige menú ⋮ → **Instalar aplicación** (o **Añadir a pantalla de inicio**). No necesita APK. Al abrirla descarga la edición del día, igual que la web.
+
 ## Uso móvil: diferencias entre Snack y Expo Go
 
 **Importante (26/09/2026): Expo Snack todavía solo admite SDK 54**. No basta con agregar `sdkVersion=57` al enlace: Snack lo rebaja automáticamente a SDK 54. El proyecto principal de este repositorio utiliza SDK 57 y requiere un servidor Expo compatible, una compilación nativa o un sistema alternativo de ejecución; GitHub solo almacena el código, no sirve el bundle de Expo Go.
