@@ -28,7 +28,8 @@
 .aviso{position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:40;box-shadow:var(--shadow)}.aviso[hidden]{display:none}
 .mast{padding:14px 0 10px}.fecha{font-size:14px;color:var(--muted)}
 .lectura{max-width:760px;margin:auto}
-.fila{display:grid;grid-template-columns:minmax(0,1fr);width:100%;text-align:left;background:none;border:0;border-top:1px solid var(--line);padding:14px 0;color:inherit}
+.noticia{border-top:1px solid var(--line);padding-bottom:4px}
+.fila{display:grid;grid-template-columns:minmax(0,1fr);width:100%;text-align:left;background:none;border:0;padding:14px 0 0;color:inherit}
 .fila.numerada{grid-template-columns:30px minmax(0,1fr)}
 .fila .num{font:20px/1.25 Georgia,serif;color:#3e806c}
 .fila h3{font:400 20px/1.25 Georgia,serif;margin:0}
@@ -38,6 +39,8 @@
 .final{background:#e2e9e0;border-radius:15px;padding:20px 18px 8px;margin-top:10px}.final h2{font:400 24px Georgia,serif;margin:0 0 3px}.final p{margin:0 0 12px;color:#46584f}
 .final button{display:flex;justify-content:space-between;width:100%;border:0;border-top:1px solid #c6d2c5;background:none;padding:14px 0;color:inherit;font-weight:650;font-size:15px;text-align:left}
 .final button span{color:#46584f;font-weight:400}
+.leer{display:inline-block;color:var(--accent);font-weight:650;font-size:15px;text-decoration:underline;text-underline-offset:3px;padding:11px 12px 11px 0}.numerada+.leer{margin-left:30px}
+.entera{display:block;text-align:center;text-decoration:none;font-size:17px;padding:14px 18px;margin:18px 0 12px}
 .enlace{border:0;background:none;color:var(--accent);font-weight:650;font-size:14px;text-decoration:underline;padding:12px}
 .paises{display:flex;flex-wrap:wrap;gap:4px;margin:16px 0 14px;padding:0;list-style:none}
 .paises li{background:#286559;color:#fff;border-radius:7px;padding:7px 10px;font-size:14px;font-weight:650;white-space:nowrap}
@@ -90,7 +93,10 @@ function valid(obj){if(!obj||obj.schema_version!==1||obj.tipo!=='real'||!Array.i
 
 function topicTiles(){return `<section class="topic-grid" aria-label="Explorar secciones">${groups.map(g=>`<button class="topic-tile" data-action="category" data-cat="${ESC(g.label)}"><span class="topic-icon" style="background:${g.color}">${g.icon}</span><span class="topic-name">${ESC(g.label)}</span><span class="topic-desc">${ESC(g.desc)}</span><span class="topic-count">${worldStories().filter(n=>inGroup(n,g.label)).length} ${worldStories().filter(n=>inGroup(n,g.label)).length===1?'noticia':'noticias'} <span aria-hidden="true">↗</span></span></button>`).join('')}</section>`}
 function datos(n){const p=new Set(n.fuentes.map(f=>f.pais==='Catalunya'?'España':f.pais)).size;return `<span class="datos"><b>${ESC(n.ambito_local||n.categoria)}</b> · ${medios(n)===1?ESC(n.fuentes[0]?.medio||'1 medio'):nMedios(n)+(p>1?` de ${p} países`:'')}${idiomas[n.idioma]?' · '+idiomas[n.idioma]:''}</span>`}
-function fila(n,num,otro){return `<button class="fila ${num?'numerada':''}" data-action="open" data-id="${ESC(n.id)}">${num?`<span class="num">${num}</span>`:''}<span><h3>${ESC(n.titulo)}</h3>${datos(n)}${otro?`<span class="otro"><b>${ESC(otro.medio)}:</b> ${ESC(otro.titular)}</span>`:''}</span></button>`}
+// El artículo del que sale el titular que se enseña.
+const original=n=>n.fuentes.find(f=>f.titular===n.titulo)||n.fuentes[0];
+const externo=f=>`href="${ESC(safeHref(f.url))}" target="_blank" rel="noopener noreferrer"`;
+function fila(n,num,otro){const o=original(n);return `<div class="noticia"><button class="fila ${num?'numerada':''}" data-action="open" data-id="${ESC(n.id)}">${num?`<span class="num">${num}</span>`:''}<span><h3>${ESC(n.titulo)}</h3>${datos(n)}${otro?`<span class="otro"><b>${ESC(otro.medio)}:</b> ${ESC(otro.titular)}</span>`:''}</span></button>${o?`<a class="leer" ${externo(o)}>Leer entera en ${ESC(o.medio)} ↗</a>`:''}</div>`}
 function home(){
  const hoy=lasDeHoy(worldStories(),localStories());
  if(!hoy.length)return `<div class="empty"><h3>${state.cargando?'Cargando noticias…':'No se han podido cargar las noticias'}</h3>${state.cargando?'':'<p>Comprueba tu conexión.</p><button class="primary" data-action="reload">Reintentar</button>'}</div>`;
@@ -109,12 +115,12 @@ function paises(n){
  const l=Object.entries(c).sort((a,b)=>b[1]-a[1]),resto=l.slice(3).reduce((t,[,k])=>t+k,0);
  return `<ul class="paises" aria-label="Origen de los medios">${[...l.slice(0,3),...(resto?[['Otros',resto]]:[])].map(([p,k])=>`<li style="flex-grow:${k}">${ESC(p)} ${k}</li>`).join('')}</ul>`}
 function quien(f){const o=f.orientacion;return `<span class="quien"><b>${ESC(f.medio)}</b> · ${ESC(f.pais||'Origen no indicado')}${idiomas[f.idioma]?' · '+idiomas[f.idioma]:''}${o?.etiqueta?` · ${ESC(o.etiqueta)} (${ESC(o.proveedor)})`:''} ↗</span>`}
-const externo=f=>`href="${ESC(safeHref(f.url))}" target="_blank" rel="noopener noreferrer"`;
 function detail(n){
- const count=medios(n),distintos=contrastes(n).map(c=>c.fuente),demas=n.fuentes.filter(f=>!distintos.includes(f)),c=n.comparacion;
+ const o=original(n),count=medios(n),distintos=contrastes(n).map(c=>c.fuente),demas=n.fuentes.filter(f=>!distintos.includes(f)),c=n.comparacion;
  const comparada=count>=3&&n.analisis_verificado===true&&c?.coincidencias?.length&&c.diferencias?.length&&c.limites?.length;
  const bloque=(t,x)=>x?`<section class="body-block"><h3>${t}</h3><p>${ESC(x)}</p></section>`:'',lista=(t,l)=>l?.length?`<section class="body-block"><h3>${t}</h3><ul class="pointlist">${bullet(l)}</ul></section>`:'';
  return `<article class="lectura"><button class="back" data-action="back">← ${state.view==='home'?'Las noticias de hoy':'Volver'}</button><h1 class="detail-title">${ESC(n.titulo)}</h1><div class="detail-lead">${ESC(n.entradilla)}</div>
+ ${o?`<a class="primary entera" ${externo(o)}>Leer la noticia entera en ${ESC(o.medio)} ↗</a>`:''}
  <p class="quien">${count===1?'De momento, solo lo cuenta un medio':`Lo cuentan ${count} medios`} · ${ESC(cuando(n))}</p>${count>1?paises(n):''}
  <button class="small-btn" data-action="favorite" data-id="${ESC(n.id)}">${fav(n.id)?'♥ Guardada':'♡ Guardar noticia'}</button>
  <section class="angulos">${distintos.length?`<h2>Los titulares que más se diferencian</h2><p class="tiny">Elegidos comparando palabras. Toca uno para leer el artículo.</p>${distintos.map(f=>`<a class="angulo" ${externo(f)}>${quien(f)}<q>${ESC(f.titular)}</q>${f.extracto?`<p>${ESC(f.extracto)}</p>`:''}</a>`).join('')}`:''}
