@@ -51,7 +51,7 @@ En Codespaces, cuando hayas terminado, **detén el Codespace** desde GitHub para
 **Para el uso diario**, está prevista una compilación APK independiente con EAS; requiere vincular el nuevo proyecto a tu misma cuenta de Expo y autorizar la compilación. GitHub por sí solo no puede servir una sesión Expo Go sin Metro.
 
 ## Una edición cada mañana
-Cada hora, el flujo **Noticias automáticas** (`.github/workflows/noticias.yml`) ejecuta `motor/recoger.py`: lee los RSS de `motor/fuentes.json`, junta los artículos que cuentan el mismo hecho, los ordena por cuántos medios y países los cubren y guarda el resultado en la rama `datos`. Recoge cada hora para no perder noticias, pero **solo cambia la edición una vez al día**, hacia las 4:17 de Madrid, para que esté lista a las 6:00 aunque GitHub se retrase. No usa IA ni servicios de pago.
+Cada hora, el flujo **Noticias automáticas** (`.github/workflows/noticias.yml`) ejecuta `motor/recoger.py`: lee los RSS de `motor/fuentes.json`, junta los artículos que cuentan el mismo hecho, los ordena por cuántos medios y países los cubren y guarda el resultado en la rama `datos`. Recoge cada hora para no perder noticias, pero **la edición queda fija a las 6:00 de Madrid**. GitHub se salta muchas ejecuciones, así que entre las 2:00 y las 6:00 lo intenta cada 15 minutos y se queda con la última. No usa IA ni servicios de pago.
 
 - La web y la app leen https://raw.githubusercontent.com/alexfresquet-cmd/perspectiva/datos/noticias.json al abrirse y al volver a ellas.
 - **Cambiar la hora:** `HORA_LISTA` en `motor/recoger.py`. **Hacer una edición ahora:** pestaña Actions → Noticias automáticas → Run workflow.

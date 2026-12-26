@@ -96,16 +96,20 @@ class UnaAlDia(unittest.TestCase):
         return r.toca_edicion(anterior, datetime(*dia, hora_utc, 17, tzinfo=timezone.utc))
 
     def test_solo_de_madrugada_y_una_vez(self):
-        self.assertFalse(self.toca(2))                                      # 3:17 en Madrid
-        self.assertTrue(self.toca(3))                                       # 4:17
-        self.assertTrue(self.toca(7))                                       # si GitHub se retrasa, la siguiente vale
-        self.assertFalse(self.toca(9, {'fecha_edicion': '2026-12-26'}))     # ya está hecha
+        hoy = {'fecha_edicion': '2026-12-26'}
+        self.assertFalse(self.toca(0))                                      # 1:17 en Madrid
+        self.assertTrue(self.toca(1))                                       # 2:17
+        self.assertTrue(self.toca(4, hoy))                                  # 5:17: la mejora con lo último
+        self.assertFalse(self.toca(5, hoy))                                 # 6:17: ya no cambia
+        self.assertTrue(self.toca(7))                                       # si no hubo ninguna, la siguiente vale
         self.assertTrue(self.toca(3, None))                                 # primera vez
 
     def test_horario_de_verano(self):
         ayer = {'fecha_edicion': '2027-06-30'}
-        self.assertFalse(self.toca(1, ayer, (2027, 7, 1)))                  # 3:17
-        self.assertTrue(self.toca(2, ayer, (2027, 7, 1)))                   # 4:17
+        hoy = {'fecha_edicion': '2027-07-01'}
+        self.assertTrue(self.toca(0, ayer, (2027, 7, 1)))                   # 2:17
+        self.assertTrue(self.toca(3, hoy, (2027, 7, 1)))                    # 5:17
+        self.assertFalse(self.toca(4, hoy, (2027, 7, 1)))                   # 6:17
 
     def test_deja_fuera_lo_de_anteayer_pero_no_un_hecho_que_sigue(self):
         viejo = art('Un volcán entra en erupción en Islandia de madrugada', 'Uno', horas=40)
