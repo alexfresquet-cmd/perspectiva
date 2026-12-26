@@ -27,6 +27,8 @@ const hace=(iso)=>{const m=Math.max(0,Math.round((Date.now()-new Date(iso))/6e4)
 const cuando=(n)=>n.publicado?hace(n.publicado):(n.fecha||'');
 const nMedios=(n)=>{const c=n.medios||n.fuentes?.length||0;return c+(c===1?' medio':' medios')};
 const IDIOMAS={en:' · EN INGLÉS',ca:' · EN CATALÀ'};
+// El artículo del que sale el titular que se enseña.
+const original=(n)=>(n.fuentes||[]).find(f=>f.titular===n.titulo)||(n.fuentes||[])[0];
 const validLink=(url)=>typeof url==='string'&&/^https:\/\//i.test(url);
 const touch=(fn)=>({onPress:fn,activeOpacity:0.78});
 function Section({title,children}){return <View style={{marginTop:21}}><Text style={s.section}>{title}</Text>{children}</View>}
@@ -100,6 +102,7 @@ export default function App(){
     <ScrollView contentContainerStyle={s.body}><TouchableOpacity {...touch(back)}><Text style={s.back}>← Volver a las noticias</Text></TouchableOpacity>
     <Text style={[s.small,{color:colorFor(selected.categoria),marginTop:23}]}>{selected.ambito_local?('LOCAL · '+selected.ambito_local.toUpperCase()):selected.categoria.toUpperCase()}  ·  {cuando(selected).toUpperCase()}</Text>
     <Text style={s.detailTitle}>{selected.titulo}</Text><Text style={s.lede}>{selected.entradilla}</Text>
+    {!!original(selected)&&<Button primary label={'Leer la noticia entera en '+original(selected).medio+'  ↗'} onPress={()=>link(original(selected).url)}/>}
     <Button label={guardada(selected)?'♥ Guardada':'♡ Guardar noticia'} onPress={toggle}/>
     {!!selected.que_ha_pasado&&<Section title="Qué ha pasado"><Text style={s.paragraph}>{selected.que_ha_pasado}</Text></Section>}
     {!!selected.contexto&&<Section title="Contexto"><Text style={s.paragraph}>{selected.contexto}</Text></Section>}
