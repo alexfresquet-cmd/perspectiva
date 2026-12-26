@@ -21,7 +21,7 @@ from zoneinfo import ZoneInfo
 MADRID = ZoneInfo('Europe/Madrid')
 AQUI = Path(__file__).parent
 HORA_LISTA = 6    # hora de Madrid a la que la edición debe estar lista
-MARGEN = 2        # horas de antelación: GitHub puede retrasar o saltarse una ejecución
+MARGEN = 4        # horas de antelación: GitHub retrasa o se salta muchas ejecuciones
 HORAS_EDICION = 24  # una noticia entra si algún medio la publicó en este plazo
 HORAS = {'Noticias positivas': 72}                     # antigüedad máxima guardada, por categoría
 HORAS_NORMAL = 48
@@ -316,11 +316,14 @@ def orden_relevancia(h):
 
 
 def toca_edicion(anterior, ahora):
-    """Una edición al día: la primera ejecución a partir de HORA_LISTA - MARGEN."""
+    """Una edición al día. De madrugada cada ejecución la mejora, y a HORA_LISTA queda
+    fija; si a esa hora aún no hay edición de hoy, la hace la siguiente ejecución."""
     if not anterior:
         return True
     local = ahora.astimezone(MADRID)
-    return local.hour >= HORA_LISTA - MARGEN and anterior['fecha_edicion'] < local.date().isoformat()
+    if HORA_LISTA - MARGEN <= local.hour < HORA_LISTA:
+        return True
+    return local.hour >= HORA_LISTA and anterior['fecha_edicion'] < local.date().isoformat()
 
 
 def reciente(grupo, ahora):
