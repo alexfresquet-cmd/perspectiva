@@ -102,7 +102,7 @@ export default function App(){
     <ScrollView contentContainerStyle={s.body}><TouchableOpacity {...touch(back)}><Text style={s.back}>← Volver a las noticias</Text></TouchableOpacity>
     <Text style={[s.small,{color:colorFor(selected.categoria),marginTop:23}]}>{selected.ambito_local?('LOCAL · '+selected.ambito_local.toUpperCase()):selected.categoria.toUpperCase()}  ·  {cuando(selected).toUpperCase()}</Text>
     <Text style={s.detailTitle}>{selected.titulo}</Text><Text style={s.lede}>{selected.entradilla}</Text>
-    {!!original(selected)&&<Button primary label={'Leer la noticia entera en '+original(selected).medio+'  ↗'} onPress={()=>link(original(selected).url)}/>}
+    {!!original(selected)&&<Button primary label={'Seguir leyendo en '+original(selected).medio+'  ↗'} onPress={()=>link(original(selected).url)}/>}
     <Button label={guardada(selected)?'♥ Guardada':'♡ Guardar noticia'} onPress={toggle}/>
     {!!selected.que_ha_pasado&&<Section title="Qué ha pasado"><Text style={s.paragraph}>{selected.que_ha_pasado}</Text></Section>}
     {!!selected.contexto&&<Section title="Contexto"><Text style={s.paragraph}>{selected.contexto}</Text></Section>}
