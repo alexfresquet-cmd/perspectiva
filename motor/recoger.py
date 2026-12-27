@@ -3,7 +3,7 @@
 hecho y escribe la edición que leen la web y la app. Sin IA y sin dependencias.
 
 Se ejecuta cada hora para no perder noticias que los medios retiran pronto de su
-RSS, pero solo escribe una edición al día, de madrugada (ver HORA_LISTA).
+RSS, pero solo escribe una edición al día, durante la noche (ver HORA_LISTA).
 
 Uso: python motor/recoger.py --salida salida [--anterior carpeta] [--forzar]
 """
@@ -21,7 +21,7 @@ from zoneinfo import ZoneInfo
 MADRID = ZoneInfo('Europe/Madrid')
 AQUI = Path(__file__).parent
 HORA_LISTA = 6    # hora de Madrid a la que la edición debe estar lista
-MARGEN = 4        # horas de antelación: GitHub retrasa o se salta muchas ejecuciones
+MARGEN = 10       # horas de antelación: GitHub llega a pasar 5 horas sin ejecutar el robot
 HORAS_EDICION = 24  # una noticia entra si algún medio la publicó en este plazo
 HORAS = {'Noticias positivas': 72}                     # antigüedad máxima guardada, por categoría
 HORAS_NORMAL = 48
@@ -316,14 +316,18 @@ def orden_relevancia(h):
 
 
 def toca_edicion(anterior, ahora):
-    """Una edición al día. De madrugada cada ejecución la mejora, y a HORA_LISTA queda
+    """Una edición al día. Durante la noche cada ejecución la mejora, y a HORA_LISTA queda
     fija; si a esa hora aún no hay edición de hoy, la hace la siguiente ejecución."""
     if not anterior:
         return True
-    local = ahora.astimezone(MADRID)
-    if HORA_LISTA - MARGEN <= local.hour < HORA_LISTA:
-        return True
-    return local.hour >= HORA_LISTA and anterior['fecha_edicion'] < local.date().isoformat()
+    hora = ahora.astimezone(MADRID).hour
+    de_noche = hora >= 24 + HORA_LISTA - MARGEN or hora < HORA_LISTA
+    return de_noche or anterior['fecha_edicion'] < dia_edicion(ahora)
+
+
+def dia_edicion(ahora):
+    """La mañana para la que se prepara: por la noche ya es la del día siguiente."""
+    return (ahora.astimezone(MADRID) + timedelta(hours=MARGEN - HORA_LISTA)).date().isoformat()
 
 
 def reciente(grupo, ahora):
@@ -363,7 +367,7 @@ def edicion(articulos, ahora, ids_previos=None):
     return {
         'schema_version': 1, 'tipo': 'real', 'automatica': True,
         'edicion_id': ahora.strftime('%Y%m%dT%H%M'), 'titulo': 'Perspectiva · edición automática',
-        'fecha_edicion': ahora.astimezone(MADRID).date().isoformat(),
+        'fecha_edicion': dia_edicion(ahora),
         'actualizado_en': ahora.isoformat(timespec='seconds').replace('+00:00', 'Z'),
         'noticias': noticias, 'noticias_locales': locales,
     }

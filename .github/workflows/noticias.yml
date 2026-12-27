@@ -1,11 +1,11 @@
 name: Noticias automáticas
 
 on:
-  # La edición se hace de madrugada (HORA_LISTA en motor/recoger.py). GitHub se salta
+  # La edición se prepara de noche (HORA_LISTA en motor/recoger.py). GitHub se salta
   # muchas ejecuciones programadas, así que esas horas se intenta cada 15 minutos.
   schedule:
-    - cron: '7,22,37,52 0-5 * * *'
-    - cron: '17 6-23 * * *'
+    - cron: '7,22,37,52 0-5,18-23 * * *'
+    - cron: '17 6-17 * * *'
   workflow_dispatch:
   push:
     branches: [main]

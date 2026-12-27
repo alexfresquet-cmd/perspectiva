@@ -95,21 +95,29 @@ class UnaAlDia(unittest.TestCase):
     def toca(self, hora_utc, anterior=AYER, dia=(2026, 12, 26)):
         return r.toca_edicion(anterior, datetime(*dia, hora_utc, 17, tzinfo=timezone.utc))
 
-    def test_solo_de_madrugada_y_una_vez(self):
+    def test_se_prepara_de_noche_y_queda_fija_de_dia(self):
         hoy = {'fecha_edicion': '2026-12-26'}
-        self.assertFalse(self.toca(0))                                      # 1:17 en Madrid
-        self.assertTrue(self.toca(1))                                       # 2:17
-        self.assertTrue(self.toca(4, hoy))                                  # 5:17: la mejora con lo último
+        self.assertTrue(self.toca(0, hoy))                                  # 1:17 en Madrid: la mejora
+        self.assertTrue(self.toca(4, hoy))                                  # 5:17
         self.assertFalse(self.toca(5, hoy))                                 # 6:17: ya no cambia
+        self.assertFalse(self.toca(18, hoy))                                # 19:17
+        self.assertTrue(self.toca(19, hoy))                                 # 20:17: empieza la de mañana
         self.assertTrue(self.toca(7))                                       # si no hubo ninguna, la siguiente vale
-        self.assertTrue(self.toca(3, None))                                 # primera vez
+        self.assertTrue(self.toca(12, None))                                # primera vez
+
+    def test_lleva_la_fecha_de_la_manana_en_que_se_lee(self):
+        def dia(*t):
+            return r.dia_edicion(datetime(*t, tzinfo=timezone.utc))
+        self.assertEqual(dia(2026, 12, 26, 18, 17), '2026-12-26')           # 19:17
+        self.assertEqual(dia(2026, 12, 26, 19, 17), '2026-12-27')           # 20:17
+        self.assertEqual(dia(2026, 12, 27, 4, 17), '2026-12-27')            # 5:17
+        self.assertEqual(dia(2027, 6, 30, 18, 17), '2027-07-01')            # 20:17 en verano
 
     def test_horario_de_verano(self):
-        ayer = {'fecha_edicion': '2027-06-30'}
         hoy = {'fecha_edicion': '2027-07-01'}
-        self.assertTrue(self.toca(0, ayer, (2027, 7, 1)))                   # 2:17
         self.assertTrue(self.toca(3, hoy, (2027, 7, 1)))                    # 5:17
         self.assertFalse(self.toca(4, hoy, (2027, 7, 1)))                   # 6:17
+        self.assertTrue(self.toca(18, hoy, (2027, 7, 1)))                   # 20:17
 
     def test_deja_fuera_lo_de_anteayer_pero_no_un_hecho_que_sigue(self):
         viejo = art('Un volcán entra en erupción en Islandia de madrugada', 'Uno', horas=40)
